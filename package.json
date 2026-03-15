@@ -1,0 +1,43 @@
+{
+  "name": "payment-gateway",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "node ace serve --watch",
+    "build": "node ace build --production",
+    "start": "node server.js",
+    "test": "node ace test",
+    "migration:run": "node ace migration:run",
+    "migration:rollback": "node ace migration:rollback",
+    "db:seed": "node ace db:seed"
+  },
+  "dependencies": {
+    "@adonisjs/auth": "^8.2.3",
+    "@adonisjs/bouncer": "^2.3.0",
+    "@adonisjs/core": "^5.9.0",
+    "@adonisjs/lucid": "^18.4.2",
+    "@adonisjs/repl": "^3.1.11",
+    "axios": "^1.13.6",
+    "luxon": "^3.7.2",
+    "mercadopago": "^2.12.0",
+    "mysql2": "^3.19.1",
+    "phc-bcrypt": "^1.0.7",
+    "proxy-addr": "^2.0.7",
+    "reflect-metadata": "^0.2.2",
+    "source-map-support": "^0.5.21",
+    "stripe": "^20.4.1"
+  },
+  "devDependencies": {
+    "@adonisjs/assembler": "^5.9.6",
+    "@japa/preset-adonis": "^1.2.0",
+    "@japa/runner": "^2.5.1",
+    "@types/proxy-addr": "^2.0.3",
+    "@types/source-map-support": "^0.5.10",
+    "adonis-preset-ts": "^2.1.0",
+    "pino-pretty": "^13.1.3",
+    "typescript": "~4.6",
+    "youch": "^4.1.0",
+    "youch-terminal": "^2.2.3"
+  },
+  "japaFile": "test.ts"
+}

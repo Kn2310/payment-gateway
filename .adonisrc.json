@@ -1,0 +1,55 @@
+{
+  "typescript": true,
+  "preloads": [
+    "./start/routes",
+    "./start/kernel"
+  ],
+  "namespaces": {
+    "models": "App/Models",
+    "middleware": "App/Middleware",
+    "exceptions": "App/Exceptions",
+    "validators": "App/Validators",
+    "httpControllers": "App/Controllers/Http",
+    "eventListeners": "App/Listeners",
+    "redisListeners": "App/Listeners"
+  },
+  "aliases": {
+    "App": "app",
+    "Config": "config",
+    "Database": "database",
+    "Contracts": "contracts"
+  },
+  "metaFiles": [],
+  "commands": [
+    "@adonisjs/core/build/commands",
+    "@adonisjs/lucid/build/commands"
+  ],
+  "providers": [
+    "./providers/AppProvider",
+    "@adonisjs/core",
+    "@adonisjs/lucid",
+    "@adonisjs/auth",
+    "@adonisjs/bouncer"
+  ],
+  "aceProviders": [
+    "@adonisjs/lucid"
+  ],
+  "tests": {
+    "suites": [
+      {
+        "name": "unit",
+        "files": [
+          "tests/unit/**/*.spec.ts"
+        ],
+        "timeout": 30000
+      },
+      {
+        "name": "functional",
+        "files": [
+          "tests/functional/**/*.spec.ts"
+        ],
+        "timeout": 60000
+      }
+    ]
+  }
+}

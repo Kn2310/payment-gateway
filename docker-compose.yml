@@ -1,0 +1,173 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Payment Gateway — docker-compose.yml
+#
+# Serviços:
+#   app        — API AdonisJS (desenvolvimento com hot reload)
+#   mysql      — banco de dados principal
+#   mysql_test — banco isolado para testes automatizados
+#
+# Uso:
+#   cp .env.example .env          # configurar variáveis
+#   docker compose up -d          # subir todos os serviços
+#   docker compose up -d app      # subir apenas a API
+#   docker compose --profile prod up -d  # subir em modo produção
+# ─────────────────────────────────────────────────────────────────────────────
+
+x-mysql-healthcheck: &mysql-healthcheck
+  test:
+    [
+      "CMD",
+      "mysqladmin",
+      "ping",
+      "-h",
+      "localhost",
+      "-u",
+      "root",
+      "-p${MYSQL_ROOT_PASSWORD:-rootpassword}",
+    ]
+  interval: 5s
+  timeout: 10s
+  retries: 10
+  start_period: 20s
+
+x-app-env: &app-env
+  NODE_ENV: ${NODE_ENV:-development}
+  PORT: ${PORT:-3333}
+  HOST: 0.0.0.0
+  APP_KEY: ${APP_KEY:?APP_KEY is required — run node ace generate:key}
+  DRIVE_DISK: local
+  # ── Banco de dados ──────────────────────────────────────────────────────────
+  DB_CONNECTION: mysql
+  MYSQL_HOST: mysql
+  MYSQL_PORT: 3306
+  MYSQL_USER: ${MYSQL_USER:-payment_user}
+  MYSQL_PASSWORD: ${MYSQL_PASSWORD:-payment_password}
+  MYSQL_DB_NAME: ${MYSQL_DB_NAME:-payment_gateway}
+  # ── Stripe (Gateway 1) ──────────────────────────────────────────────────────
+  STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:?STRIPE_SECRET_KEY is required}
+  STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:?STRIPE_WEBHOOK_SECRET is required}
+  # ── Mercado Pago (Gateway 2) ────────────────────────────────────────────────
+  MP_ACCESS_TOKEN: ${MP_ACCESS_TOKEN:?MP_ACCESS_TOKEN is required}
+  MP_WEBHOOK_SECRET: ${MP_WEBHOOK_SECRET:-}
+  MP_NOTIFICATION_URL: ${MP_NOTIFICATION_URL:-}
+
+services:
+  # ──────────────────────────────────────────────────────────────────────────
+  # app — desenvolvimento (hot reload)
+  # ──────────────────────────────────────────────────────────────────────────
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: development # usa o stage development do Dockerfile
+    container_name: payment_gateway_app
+    ports:
+      - "${APP_PORT:-3333}:3333"
+    environment:
+      <<: *app-env
+      NODE_ENV: development
+    depends_on:
+      mysql:
+        condition: service_healthy
+      mysql_test:
+        condition: service_healthy
+    volumes:
+      - .:/app # mount do código fonte para hot reload
+      - /app/node_modules # preserva node_modules do container
+    networks:
+      - payment_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3333/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # app-prod — produção (build compilado, sem volumes de código)
+  # Ativar com: docker compose --profile prod up -d
+  # ──────────────────────────────────────────────────────────────────────────
+  app-prod:
+    profiles: [prod]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runner # usa o stage runner (multi-stage build)
+    container_name: payment_gateway_app_prod
+    ports:
+      - "${APP_PORT:-3333}:3333"
+    environment:
+      <<: *app-env
+      NODE_ENV: production
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - payment_network
+    restart: always
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3333/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # mysql — banco principal
+  # ──────────────────────────────────────────────────────────────────────────
+  mysql:
+    image: mysql:8.0
+    container_name: payment_gateway_mysql
+    ports:
+      - "${MYSQL_EXTERNAL_PORT:-3306}:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
+      MYSQL_DATABASE: ${MYSQL_DB_NAME:-payment_gateway}
+      MYSQL_USER: ${MYSQL_USER:-payment_user}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-payment_password}
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./docker/mysql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    networks:
+      - payment_network
+    healthcheck:
+      <<: *mysql-healthcheck
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-authentication-plugin=mysql_native_password
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # mysql_test — banco isolado para testes (node ace test)
+  # ──────────────────────────────────────────────────────────────────────────
+  mysql_test:
+    image: mysql:8.0
+    container_name: payment_gateway_mysql_test
+    ports:
+      - "${MYSQL_TEST_PORT:-3307}:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
+      MYSQL_DATABASE: payment_gateway_test
+      MYSQL_USER: ${MYSQL_USER:-payment_user}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-payment_password}
+    networks:
+      - payment_network
+    healthcheck:
+      <<: *mysql-healthcheck
+    restart: unless-stopped
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-authentication-plugin=mysql_native_password
+    tmpfs:
+      - /var/lib/mysql # dados em memória — mais rápido para testes
+
+volumes:
+  mysql_data:
+    driver: local
+
+networks:
+  payment_network:
+    driver: bridge
